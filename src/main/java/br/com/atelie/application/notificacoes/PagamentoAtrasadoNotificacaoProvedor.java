@@ -1,9 +1,7 @@
 package br.com.atelie.application.notificacoes;
 
-import br.com.atelie.application.formatacao.FormatadorMoeda;
 import br.com.atelie.domain.model.Aluno;
 import br.com.atelie.domain.model.Notificacao;
-import br.com.atelie.domain.model.Notificacao.Categoria;
 import br.com.atelie.domain.model.Turma;
 import br.com.atelie.domain.repository.AlunoConsultaRepository;
 import br.com.atelie.domain.repository.TurmaConsultaRepository;
@@ -14,21 +12,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Gera notificações sobre alunas(os) com parcelas de mensalidade atrasadas (SRP + OCP + DIP).
+ * Decide QUANDO notificar alunas(os) com parcelas de mensalidade atrasadas.
+ * A montagem da notificação fica na {@link NotificacaoFactory} (SRP + OCP + DIP).
  */
 @Component
 public class PagamentoAtrasadoNotificacaoProvedor implements ProvedorNotificacao {
 
     private final AlunoConsultaRepository alunoConsulta;
     private final TurmaConsultaRepository turmaConsulta;
-    private final FormatadorMoeda formatadorMoeda;
+    private final NotificacaoFactory notificacaoFactory;
 
     public PagamentoAtrasadoNotificacaoProvedor(AlunoConsultaRepository alunoConsulta,
                                                 TurmaConsultaRepository turmaConsulta,
-                                                FormatadorMoeda formatadorMoeda) {
+                                                NotificacaoFactory notificacaoFactory) {
         this.alunoConsulta = alunoConsulta;
         this.turmaConsulta = turmaConsulta;
-        this.formatadorMoeda = formatadorMoeda;
+        this.notificacaoFactory = notificacaoFactory;
     }
 
     @Override
@@ -44,27 +43,9 @@ public class PagamentoAtrasadoNotificacaoProvedor implements ProvedorNotificacao
             BigDecimal mensalidade = turmaConsulta.buscarPorId(aluno.getTurmaId())
                     .map(Turma::getValorMensalidade)
                     .orElse(new BigDecimal("280.00"));
-            BigDecimal totalPendente = mensalidade.multiply(BigDecimal.valueOf(aluno.getParcelasPendentes()));
-            boolean critico = aluno.getParcelasPendentes() >= 2;
-
-            String titulo = "Pagamento Atrasado: " + aluno.getNome();
-            String mensagem = "Possui " + aluno.getParcelasPendentes() + " parcela(s) em atraso na turma \""
-                    + aluno.getTurmaNome() + "\", totalizando "
-                    + formatadorMoeda.formatar(totalPendente) + ".";
-            String detalhe = "Contato: " + aluno.getTelefone() + " • " + aluno.getEmail();
-
-            lista.add(new Notificacao(
-                    Categoria.PAGAMENTO_ATRASADO,
-                    titulo,
-                    mensagem,
-                    detalhe,
-                    "/alunos",
-                    "Regularizar Mensalidade",
-                    critico
-            ));
+            lista.add(notificacaoFactory.pagamentoAtrasado(aluno, mensalidade));
         }
 
         return lista;
     }
 }
-
